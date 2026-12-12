@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CHOWK — Rourkela Shared Auto &amp; Toto Transit Map</title>
+  <meta name="description" content="Map Rourkela's informal shared-auto and e-rickshaw transit network with road-following routes, overcharge checks, road hazard alerts, and after-8-PM safety." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-day">
+  <div id="app-shell" class="app-shell">
+    <!-- Full-Viewport Interactive Map -->
+    <div id="map" class="map-canvas" role="region" aria-label="Rourkela Shared Auto and Road Hazard Map"></div>
+
+    <!-- Mobile Top Floating Pickup/Drop & Quick Actions Bar -->
+    <header class="mobile-top-bar" id="mobile-top-bar">
+      <button type="button" class="mobile-route-pill" id="mobile-route-pill" aria-label="Edit pickup and drop hubs">
+        <span class="mobile-route-dots" aria-hidden="true">
+          <span class="dot-pickup-mini"></span>
+          <span class="dot-line-mini"></span>
+          <span class="dot-drop-mini"></span>
+        </span>
+        <span class="mobile-route-text">
+          <span class="mobile-route-line" id="mobile-from-label">Rourkela Railway Station</span>
+          <span class="mobile-route-sub" id="mobile-to-label">NIT Rourkela Main Gate</span>
+        </span>
+        <i data-lucide="chevrons-up-down" class="icon-16"></i>
+      </button>
+
+      <div class="mobile-top-actions">
+        <button type="button" class="pill-btn pill-btn-icon" id="mobile-swap-btn" title="Swap pickup and drop" aria-label="Swap pickup and drop">
+          <i data-lucide="arrow-up-down" class="icon-16"></i>
+        </button>
+        <button type="button" class="pill-btn pill-night-toggle" id="mobile-night-toggle" aria-pressed="false" title="Toggle After 8 PM Safety Mode">
+          <i data-lucide="moon" class="icon-16"></i>
+          <span>8 PM</span>
+        </button>
+        <button type="button" class="pill-btn pill-btn-icon" id="mobile-profile-btn" title="Commuter Verification" aria-label="Commuter Verification">
+          <i data-lucide="shield-check" class="icon-16"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Top-Right Map Control Pills -->
+    <div class="map-floating-controls" role="toolbar" aria-label="Map and routing controls">
+      <button type="button" class="pill-btn pill-night-toggle" id="night-mode-toggle" aria-pressed="false">
+        <i data-lucide="moon" class="icon-15"></i>
+        <span class="pill-label">After 8 PM</span>
+        <span class="pill-state" id="night-mode-state">OFF</span>
+      </button>
+
+      <button type="button" class="pill-btn pill-pothole-toggle" id="avoid-potholes-toggle" aria-pressed="false" title="Reroute around heavy potholes and waterlogged stretches">
+        <i data-lucide="triangle-alert" class="icon-15"></i>
+        <span class="pill-label">Avoid Potholes</span>
+        <span class="pill-state" id="avoid-potholes-state">OFF</span>
+      </button>
+
+      <button type="button" class="pill-btn" id="potholes-layer-toggle" aria-pressed="true" title="Show or hide road hazards on map">
+        <i data-lucide="map-pin" class="icon-15"></i>
+        <span class="pill-label">Hazards</span>
+      </button>
+
+      <button type="button" class="pill-btn" id="legend-toggle-btn" aria-expanded="false" aria-controls="map-legend-popover">
+        <i data-lucide="layers" class="icon-15"></i>
+        <span class="pill-label">Legend</span>
+      </button>
+
+      <button type="button" class="pill-btn pill-profile-btn" id="profile-pill-btn" title="Commuter badge & campus verification">
+        <i data-lucide="shield" class="icon-15" id="profile-pill-icon"></i>
+        <span class="pill-label" id="profile-pill-name">Guest</span>
+        <span class="pill-trust-chip" id="profile-pill-badge">New</span>
+      </button>
+
+      <button type="button" class="pill-btn pill-btn-subtle" id="reset-demo-btn" title="Reset demo data">
+        <i data-lucide="rotate-ccw" class="icon-15"></i>
+        <span class="pill-label">Reset</span>
+      </button>
+    </div>
+
+    <!-- Map Legend Popover (includes All City Corridors overlay switch) -->
+    <aside class="legend-popover hidden" id="map-legend-popover" aria-label="Map legend">
+      <div class="legend-header">
+        <span class="legend-title">TRANSIT &amp; ROAD KEY</span>
+        <button type="button" class="icon-close-btn" id="legend-close-btn" aria-label="Close legend">
+          <i data-lucide="x" class="icon-16"></i>
+        </button>
+      </div>
+      <div class="legend-section">
+        <div class="legend-subtitle">Route Corridors</div>
+        <div class="legend-item">
+          <span class="legend-swatch swatch-auto"></span>
+          <span>Shared Auto (Main Spine)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch swatch-toto"></span>
+          <span>E-Rickshaw / Toto (Feeder)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-badge-pin">1</span>
+          <span>Changeover Transfer Chowk</span>
+        </div>
+        <label class="legend-toggle-row">
+          <input type="checkbox" id="network-layer-checkbox" />
+          <span>Show full city corridor mesh</span>
+        </label>
+      </div>
+      <div class="legend-section">
+        <div class="legend-subtitle">Road Hazards</div>
+        <div class="legend-item">
+          <span class="legend-dot hazard-deep"></span>
+          <span>Deep Pothole</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-dot hazard-bumpy"></span>
+          <span>Bumpy Stretch</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-dot hazard-water"></span>
+          <span>Waterlogging (Avoid in Toto)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-dot hazard-dark"></span>
+          <span>Dark / Broken Streetlight</span>
+        </div>
+      </div>
+      <div class="legend-section">
+        <div class="legend-subtitle">After 8 PM Stand Safety</div>
+        <div class="legend-item">
+          <span class="legend-dot safety-well-lit"></span>
+          <span>Well-Lit &amp; Busy (4–5/5)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-dot safety-moderate"></span>
+          <span>Moderate Lighting (3/5)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-dot safety-isolated"></span>
+          <span>Isolated After Dark (1–2/5)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Pick Coordinate Banner -->
+    <div class="map-pick-banner hidden" id="map-pick-banner" role="status">
+      <i data-lucide="crosshair" class="icon-18"></i>
+      <span id="map-pick-banner-text">Click anywhere on the Rourkela map to pick coordinates</span>
+      <button type="button" class="banner-cancel-btn" id="map-pick-cancel-btn">Cancel</button>
+    </div>
+
+    <!-- Main Floating Control Panel (4 Clean Tabs) -->
+    <aside class="control-panel sheet-half" id="control-panel" aria-label="Transit planner panel">
+      <div class="sheet-drag-handle-area" id="sheet-drag-handle" role="button" tabindex="0" aria-label="Drag or tap to resize panel">
+        <span class="sheet-drag-bar"></span>
+        <span class="sheet-drag-hint" id="sheet-drag-hint">Swipe up for route details</span>
+      </div>
+
+      <div class="panel-header">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 36 28" width="26" height="20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M5 17C5 10.925 9.925 6 16 6H24.5C28.09 6 31 8.91 31 12.5V19H5V17Z" fill="#121212" />
+              <path d="M10 9.5H20V14.5H9.2L10 9.5Z" fill="#F9C935" />
+              <path d="M22.5 9.5H25.2C26.9 9.5 28.2 10.8 28.2 12.5V14.5H22.5V9.5Z" fill="#F9C935" />
+              <circle cx="10.5" cy="20.5" r="3.5" fill="#121212" stroke="#F9C935" stroke-width="1.5" />
+              <circle cx="26" cy="20.5" r="3.5" fill="#121212" stroke="#F9C935" stroke-width="1.5" />
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1 class="brand-title">CHOWK</h1>
+              <span class="brand-city-tag">ROURKELA</span>
+            </div>
+            <p class="brand-sub">Shared Auto &amp; Toto Network</p>
+          </div>
+        </div>
+
+        <div class="network-pulse-badge" id="network-stats-badge">
+          <span class="pulse-dot"></span>
+          <span class="mono" id="stats-counter-text">18 HUBS</span>
+        </div>
+      </div>
+
+      <nav class="panel-tabs" role="tablist" aria-label="Application sections">
+        <button type="button" class="panel-tab active" role="tab" aria-selected="true" data-tab="route" id="tab-btn-route">
+          <i data-lucide="navigation" class="icon-15"></i>
+          <span>Routes</span>
+        </button>
+        <button type="button" class="panel-tab" role="tab" aria-selected="false" data-tab="overcharge" id="tab-btn-overcharge">
+          <i data-lucide="shield-alert" class="icon-15"></i>
+          <span>Fare Check</span>
+        </button>
+        <button type="button" class="panel-tab" role="tab" aria-selected="false" data-tab="community" id="tab-btn-community">
+          <i data-lucide="users" class="icon-15"></i>
+          <span>Updates</span>
+        </button>
+        <button type="button" class="panel-tab" role="tab" aria-selected="false" data-tab="crowd" id="tab-btn-crowd">
+          <i data-lucide="circle-plus" class="icon-15"></i>
+          <span>Add Route</span>
+        </button>
+      </nav>
+
+      <div class="panel-body" id="panel-body">
+        <!-- TAB 1: ROUTE FINDER -->
+        <section class="tab-view active" id="tab-view-route" role="tabpanel" aria-labelledby="tab-btn-route">
+          <div class="disruption-banner-slot hidden" id="disruption-banner-slot" role="region" aria-label="Live disruption notice"></div>
+
+          <div class="route-input-card">
+            <div class="connector-track" aria-hidden="true">
+              <span class="track-dot-pickup"></span>
+              <span class="track-line-dashed"></span>
+              <span class="track-pin-drop"></span>
+            </div>
+
+            <div class="route-fields">
+              <div class="hub-combobox" id="pickup-combobox">
+                <label class="field-micro-label" for="pickup-search-input">PICKUP STAND</label>
+                <div class="hub-input-wrap">
+                  <input
+                    type="text"
+                    id="pickup-search-input"
+                    class="hub-search-input"
+                    placeholder="Search pickup chowk or landmark..."
+                    autocomplete="off"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                  />
+                  <button type="button" class="input-clear-btn" id="pickup-clear-btn" title="Select pickup" aria-label="Open pickup list">
+                    <i data-lucide="chevron-down" class="icon-16"></i>
+                  </button>
+                </div>
+                <div class="hub-local-meta" id="pickup-meta-line">Station Gate 1 / ଟେସନ୍</div>
+                <ul class="hub-dropdown hidden" id="pickup-dropdown" role="listbox"></ul>
+              </div>
+
+              <div class="route-fields-divider"></div>
+
+              <div class="hub-combobox" id="drop-combobox">
+                <label class="field-micro-label" for="drop-search-input">DROP LANDMARK</label>
+                <div class="hub-input-wrap">
+                  <input
+                    type="text"
+                    id="drop-search-input"
+                    class="hub-search-input"
+                    placeholder="Where are you heading in Rourkela?"
+                    autocomplete="off"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                  />
+                  <button type="button" class="input-clear-btn" id="drop-clear-btn" title="Select drop" aria-label="Open drop list">
+                    <i data-lucide="chevron-down" class="icon-16"></i>
+                  </button>
+                </div>
+                <div class="hub-local-meta" id="drop-meta-line">NIT Gate / Sector 2 Side</div>
+                <ul class="hub-dropdown hidden" id="drop-dropdown" role="listbox"></ul>
+              </div>
+            </div>
+
+            <button type="button" class="swap-circle-btn" id="swap-hubs-btn" title="Swap pickup and drop" aria-label="Swap pickup and drop">
+              <i data-lucide="arrow-up-down" class="icon-16"></i>
+            </button>
+          </div>
+
+          <div class="demo-chips-row" role="group" aria-label="Popular Rourkela routes">
+            <button type="button" class="demo-chip active" data-from="station" data-to="nit-gate">
+              <span>Station</span>
+              <i data-lucide="arrow-right" class="icon-12"></i>
+              <span>NIT Gate</span>
+            </button>
+            <button type="button" class="demo-chip" data-from="nit-gate" data-to="igh">
+              <span>NIT Gate</span>
+              <i data-lucide="arrow-right" class="icon-12"></i>
+              <span>IGH</span>
+            </button>
+            <button type="button" class="demo-chip" data-from="station" data-to="chhend">
+              <span>Station</span>
+              <i data-lucide="arrow-right" class="icon-12"></i>
+              <span>Chhend</span>
+            </button>
+          </div>
+
+          <div class="night-warnings-stack hidden" id="night-warnings-stack" role="alert"></div>
+
+          <div class="section-header-row">
+            <h2 class="section-title">CHOOSE RIDE OPTION</h2>
+            <span class="section-meta mono" id="route-distance-pill">6.4 KM</span>
+          </div>
+
+          <div class="ride-options-list" id="ride-options-list"></div>
+          <div class="timeline-card" id="route-timeline-card"></div>
+        </section>
+
+        <!-- TAB 2: OVERCHARGE CHECKER -->
+        <section class="tab-view" id="tab-view-overcharge" role="tabpanel" aria-labelledby="tab-btn-overcharge">
+          <div class="overcharge-route-sync">
+            <div class="sync-pair-selectors">
+              <div class="sync-select-box">
+                <label class="field-micro-label" for="audit-from-select">FROM</label>
+                <select id="audit-from-select" class="clean-select"></select>
+              </div>
+              <button type="button" class="sync-swap-mini" id="audit-swap-btn" title="Swap hubs" aria-label="Swap hubs">
+                <i data-lucide="arrow-left-right" class="icon-14"></i>
+              </button>
+              <div class="sync-select-box">
+                <label class="field-micro-label" for="audit-to-select">TO</label>
+                <select id="audit-to-select" class="clean-select"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="quote-hero-card">
+            <label class="quote-prompt-label" for="driver-quote-input">
+              What price did the driver quote? (<span class="mono">₹</span>)
+            </label>
+            <div class="quote-input-row">
+              <span class="quote-currency mono">₹</span>
+              <input
+                type="number"
+                id="driver-quote-input"
+                class="quote-mega-input mono"
+                min="5"
+                max="5000"
+                step="5"
+                value="180"
+                inputmode="numeric"
+                aria-label="Quoted driver fare in rupees"
+              />
+            </div>
+            <div class="quote-quick-pills" role="group" aria-label="Sample driver quotes">
+              <button type="button" class="quote-pill" data-quote="25">₹25</button>
+              <button type="button" class="quote-pill" data-quote="60">₹60</button>
+              <button type="button" class="quote-pill" data-quote="140">₹140</button>
+              <button type="button" class="quote-pill active" data-quote="180">₹180</button>
+              <button type="button" class="quote-pill" data-quote="250">₹250</button>
+            </div>
+          </div>
+
+          <div class="verdict-card" id="overcharge-verdict-card"></div>
+
+          <button type="button" class="primary-rapido-btn" id="open-driver-card-from-audit">
+            <i data-lucide="volume-2" class="icon-18"></i>
+            <span>Show / Speak to Driver (Odia &amp; Hindi)</span>
+          </button>
+        </section>
+
+        <!-- TAB 3: UNIFIED COMMUNITY UPDATES, ROAD HAZARDS & AUTO SPLITS -->
+        <section class="tab-view" id="tab-view-community" role="tabpanel" aria-labelledby="tab-btn-community">
+          <div class="community-top-actions">
+            <div class="community-filter-pills" id="community-filter-pills" role="group" aria-label="Filter updates">
+              <button type="button" class="filter-pill active" data-filter="All">All</button>
+              <button type="button" class="filter-pill" data-filter="Potholes">Potholes</button>
+              <button type="button" class="filter-pill" data-filter="Fare Alerts">Fare Alerts</button>
+              <button type="button" class="filter-pill" data-filter="Disruptions">Disruptions</button>
+              <button type="button" class="filter-pill" data-filter="Auto Split">Auto Split</button>
+            </div>
+
+            <div class="community-cta-pair">
+              <button type="button" class="post-toggle-btn" id="toggle-post-composer-btn">
+                <i data-lucide="plus" class="icon-15"></i>
+                <span>Post Update</span>
+              </button>
+              <button type="button" class="hazard-toggle-btn" id="toggle-hazard-composer-btn">
+                <i data-lucide="triangle-alert" class="icon-15"></i>
+                <span>Report Hazard</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Compact "+ Post Update" Form -->
+          <form class="composer-drawer hidden" id="community-post-form">
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="post-category-select">CATEGORY</label>
+                <select id="post-category-select" class="clean-select">
+                  <option value="Fare Alerts">Fare Alerts</option>
+                  <option value="Disruptions">Disruptions</option>
+                  <option value="Safety">Safety</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="post-hub-select">NEAREST CHOWK</label>
+                <select id="post-hub-select" class="clean-select"></select>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="field-micro-label" for="post-title-input">HEADLINE</label>
+              <input type="text" id="post-title-input" class="clean-input" placeholder="e.g. Ama Bus delayed 15 min near Ambagan" required />
+            </div>
+            <div class="form-field">
+              <label class="field-micro-label" for="post-detail-input">DETAILS</label>
+              <textarea id="post-detail-input" class="clean-textarea" rows="2" placeholder="Share stand tip, fare quoted, or diversion..." required></textarea>
+            </div>
+            <button type="submit" class="primary-rapido-btn">
+              <i data-lucide="send" class="icon-16"></i>
+              <span>Publish to Feed</span>
+            </button>
+          </form>
+
+          <!-- Compact 1-Tap Road Hazard / Pothole Form -->
+          <form class="composer-drawer hidden" id="hazard-report-form">
+            <div class="hazard-head-row" style="margin-bottom: 0;">
+              <span class="field-micro-label" style="margin: 0;">PIN ROAD HAZARD ON MAP</span>
+              <button type="button" class="mini-pill-action" id="pick-hazard-map-btn">
+                <i data-lucide="crosshair" class="icon-14"></i>
+                <span>Pick on Map</span>
+              </button>
+            </div>
+            <input type="hidden" id="hazard-severity-input" value="Deep Pothole" />
+            <div class="severity-pills-grid" id="hazard-severity-pills" role="group" aria-label="Hazard severity">
+              <button type="button" class="severity-pill active sev-deep" data-severity="Deep Pothole">Deep Pothole</button>
+              <button type="button" class="severity-pill sev-bumpy" data-severity="Bumpy Stretch">Bumpy Stretch</button>
+              <button type="button" class="severity-pill sev-water" data-severity="Waterlogging">Waterlogging</button>
+              <button type="button" class="severity-pill sev-dark" data-severity="No Streetlight">No Streetlight</button>
+            </div>
+            <div class="form-field">
+              <label class="field-micro-label" for="hazard-title-input">LOCATION SUMMARY</label>
+              <input type="text" id="hazard-title-input" class="clean-input" placeholder="e.g. Deep crater near Sector 2 Ring Road signal" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="hazard-lat-input">LATITUDE</label>
+                <input type="number" step="0.0001" id="hazard-lat-input" class="clean-input mono" value="22.2485" required />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="hazard-lng-input">LONGITUDE</label>
+                <input type="number" step="0.0001" id="hazard-lng-input" class="clean-input mono" value="84.8880" required />
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="field-micro-label" for="hazard-note-input">RIDER NOTE</label>
+              <textarea id="hazard-note-input" class="clean-textarea" rows="2" placeholder="Describe lane impact or waterlogging depth..."></textarea>
+            </div>
+            <button type="submit" class="primary-rapido-btn">
+              <i data-lucide="map-pin" class="icon-16"></i>
+              <span>Pin Road Hazard</span>
+            </button>
+          </form>
+
+          <!-- Live Feed & Active Road Hazards -->
+          <div class="community-feed-list" id="community-feed-list"></div>
+
+          <div class="hazards-feed-section" id="hazards-feed-section">
+            <div class="section-header-row" style="margin-top: 14px;">
+              <h2 class="section-title">REPORTED ROAD HAZARDS</h2>
+              <span class="section-meta mono" id="pulse-hazard-count">11 ACTIVE</span>
+            </div>
+            <div class="pulse-hazards-list" id="pulse-hazards-list"></div>
+          </div>
+
+          <!-- Student Auto-Split Pool -->
+          <div class="auto-split-section" id="auto-split-section">
+            <div class="section-header-row">
+              <h2 class="section-title">SPLIT AN AUTO (STUDENT POOL)</h2>
+              <button type="button" class="mini-pill-action" id="toggle-split-composer-btn">
+                <i data-lucide="plus" class="icon-13"></i>
+                <span>Post Auto Split</span>
+              </button>
+            </div>
+
+            <form class="composer-drawer hidden" id="auto-split-form">
+              <div class="form-grid-2">
+                <div class="form-field">
+                  <label class="field-micro-label" for="split-from-select">FROM</label>
+                  <select id="split-from-select" class="clean-select"></select>
+                </div>
+                <div class="form-field">
+                  <label class="field-micro-label" for="split-to-select">TO</label>
+                  <select id="split-to-select" class="clean-select"></select>
+                </div>
+              </div>
+              <div class="form-grid-3">
+                <div class="form-field">
+                  <label class="field-micro-label" for="split-time-input">DEPARTURE</label>
+                  <input type="text" id="split-time-input" class="clean-input" value="Today 7:15 PM" required />
+                </div>
+                <div class="form-field">
+                  <label class="field-micro-label" for="split-price-input">PER SEAT (₹)</label>
+                  <input type="number" id="split-price-input" class="clean-input mono" min="10" max="300" step="5" value="45" required />
+                </div>
+                <div class="form-field">
+                  <label class="field-micro-label" for="split-seats-input">SPOTS LEFT</label>
+                  <input type="number" id="split-seats-input" class="clean-input mono" min="1" max="4" value="2" required />
+                </div>
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="split-note-input">MEETING POINT</label>
+                <input type="text" id="split-note-input" class="clean-input" placeholder="e.g. Meet at NIT Gate SBI ATM 5 min early" />
+              </div>
+              <button type="submit" class="primary-rapido-btn">
+                <i data-lucide="users" class="icon-16"></i>
+                <span>Post Auto Split Pool</span>
+              </button>
+            </form>
+
+            <div class="auto-split-list" id="auto-split-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: CROWD-ADD ROUTE & CHOWK BUILDER -->
+        <section class="tab-view" id="tab-view-crowd" role="tabpanel" aria-labelledby="tab-btn-crowd">
+          <div class="crowd-intro-banner">
+            <i data-lucide="route" class="icon-18"></i>
+            <div>
+              <strong>Expand Rourkela's Transit Graph</strong>
+              <span>Updates Dijkstra pathfinding &amp; localStorage live.</span>
+            </div>
+          </div>
+
+          <div class="crowd-subtabs" role="tablist">
+            <button type="button" class="crowd-subtab active" data-crowd-mode="route" id="crowd-mode-route-btn">
+              <i data-lucide="route" class="icon-15"></i>
+              <span>Add Shared Route</span>
+            </button>
+            <button type="button" class="crowd-subtab" data-crowd-mode="hub" id="crowd-mode-hub-btn">
+              <i data-lucide="map-pin" class="icon-15"></i>
+              <span>Add New Chowk</span>
+            </button>
+          </div>
+
+          <form class="crowd-form active" id="crowd-route-form">
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-from-hub">FROM CHOWK</label>
+                <select id="crowd-from-hub" class="clean-select" required></select>
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-to-hub">TO CHOWK</label>
+                <select id="crowd-to-hub" class="clean-select" required></select>
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-fare">FARE (₹)</label>
+                <input type="number" id="crowd-fare" class="clean-input mono" min="5" max="150" step="5" value="15" required />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-minutes">TIME (MIN)</label>
+                <input type="number" id="crowd-minutes" class="clean-input mono" min="2" max="90" value="8" required />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-cutoff">LAST RIDE</label>
+                <input type="time" id="crowd-cutoff" class="clean-input mono" value="21:30" required />
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-vehicle">VEHICLE TYPE</label>
+                <select id="crowd-vehicle" class="clean-select">
+                  <option value="Shared Auto">Shared Auto</option>
+                  <option value="E-Rickshaw">E-Rickshaw (Toto)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="crowd-frequency">FREQUENCY</label>
+                <input type="text" id="crowd-frequency" class="clean-input" value="Every 5 min" placeholder="e.g. Every 4 min" required />
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label class="field-micro-label" for="crowd-stand-tip">BOARDING STAND TIP</label>
+              <textarea id="crowd-stand-tip" class="clean-textarea" rows="2" placeholder="e.g. Wait near main gate tea stall"></textarea>
+            </div>
+
+            <div class="form-toggles-row">
+              <label class="checkbox-pill">
+                <input type="checkbox" id="crowd-night-available" checked />
+                <span>Runs after 8 PM</span>
+              </label>
+              <label class="checkbox-pill">
+                <input type="checkbox" id="crowd-bidirectional" checked />
+                <span>Add return route too</span>
+              </label>
+            </div>
+
+            <button type="submit" class="primary-rapido-btn">
+              <i data-lucide="plus" class="icon-18"></i>
+              <span>Add Route to Live Graph</span>
+            </button>
+          </form>
+
+          <form class="crowd-form" id="crowd-hub-form">
+            <div class="form-field">
+              <label class="field-micro-label" for="hub-name-input">CHOWK / LANDMARK NAME</label>
+              <input type="text" id="hub-name-input" class="clean-input" placeholder="e.g. Vedvyas Triveni Sangam" required />
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="hub-local-input">DRIVER SLANG NAME</label>
+                <input type="text" id="hub-local-input" class="clean-input" placeholder="e.g. Vedvyas Mandir Chowk" />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="hub-lighting-select">NIGHT LIGHTING (1–5)</label>
+                <select id="hub-lighting-select" class="clean-select">
+                  <option value="5">5/5 — Bright &amp; Busy</option>
+                  <option value="4">4/5 — Well-Lit Chowk</option>
+                  <option value="3" selected>3/5 — Moderate Streetlight</option>
+                  <option value="2">2/5 — Dimly Lit</option>
+                  <option value="1">1/5 — Isolated Stretch</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="hub-odia-input">ODIA NAME (OPTIONAL)</label>
+                <input type="text" id="hub-odia-input" class="clean-input" placeholder="e.g. ବେଦବ୍ୟାସ ଛକ" />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="hub-hindi-input">HINDI NAME (OPTIONAL)</label>
+                <input type="text" id="hub-hindi-input" class="clean-input" placeholder="e.g. वेदव्यास चौक" />
+              </div>
+            </div>
+
+            <div class="map-picker-box">
+              <div class="picker-coords-row">
+                <div>
+                  <span class="field-micro-label">LATITUDE</span>
+                  <input type="number" step="0.0001" id="hub-lat-input" class="clean-input mono" value="22.2410" required />
+                </div>
+                <div>
+                  <span class="field-micro-label">LONGITUDE</span>
+                  <input type="number" step="0.0001" id="hub-lng-input" class="clean-input mono" value="84.8020" required />
+                </div>
+              </div>
+              <button type="button" class="secondary-outline-btn" id="pick-on-map-btn">
+                <i data-lucide="crosshair" class="icon-16"></i>
+                <span>Pick Location on Map</span>
+              </button>
+            </div>
+
+            <div class="form-field">
+              <label class="field-micro-label" for="hub-stand-note">STAND PICKUP NOTE</label>
+              <textarea id="hub-stand-note" class="clean-textarea" rows="2" placeholder="Where do autos or e-rickshaws wait here?"></textarea>
+            </div>
+
+            <button type="submit" class="primary-rapido-btn">
+              <i data-lucide="map-pin" class="icon-18"></i>
+              <span>Publish Chowk to Map</span>
+            </button>
+          </form>
+
+          <div class="crowd-footer-summary" id="crowd-footer-summary"></div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- DRIVER LANDMARK CARD MODAL -->
+    <div class="modal-backdrop hidden" id="driver-card-modal" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title">
+      <div class="driver-card-dialog">
+        <div class="driver-card-topbar">
+          <div class="driver-card-badge">
+            <i data-lucide="megaphone" class="icon-16"></i>
+            <span id="driver-modal-title">DRIVER LANDMARK CARD</span>
+          </div>
+          <button type="button" class="icon-close-btn icon-close-dark" id="driver-modal-close-btn" aria-label="Close driver landmark card">
+            <i data-lucide="x" class="icon-18"></i>
+          </button>
+        </div>
+
+        <div class="driver-card-body">
+          <div class="driver-trip-strip">
+            <span class="trip-chip-from" id="driver-from-name">From: Rourkela Railway Station</span>
+            <i data-lucide="arrow-right" class="icon-14"></i>
+            <span class="trip-chip-to">DROP STAND</span>
+          </div>
+
+          <div class="driver-scripts-panel">
+            <div class="script-block-odia" id="driver-odia-text">ଏନ୍.ଆଇ.ଟି. ମୁଖ୍ୟ ଫାଟକ</div>
+            <div class="script-block-hindi" id="driver-hindi-text">एन.आई.टी. मुख्य द्वार</div>
+            <div class="script-block-english" id="driver-english-text">NIT Rourkela Main Gate</div>
+            <div class="script-block-phonetic" id="driver-local-text">Stand Callout: NIT Gate / Sector 2 Side</div>
+          </div>
+
+          <div class="driver-fare-ask-box" id="driver-fare-ask-box">
+            <div class="fare-ask-left">
+              <span class="fare-ask-label">FAIR SHARED ASK</span>
+              <span class="fare-ask-phrase" id="driver-phrase-preview">"Bhaiya, share re jiba? ₹25"</span>
+            </div>
+            <div class="fare-ask-amount mono" id="driver-fare-amount">₹25</div>
+          </div>
+
+          <div class="driver-speech-controls">
+            <button type="button" class="primary-rapido-btn speech-play-btn" id="speak-driver-btn">
+              <i data-lucide="volume-2" class="icon-20"></i>
+              <span id="speak-btn-label">Speak Aloud to Driver</span>
+            </button>
+            <button type="button" class="secondary-outline-btn speech-alt-btn" id="speak-english-btn" title="Play clear Indian English readout">
+              <i data-lucide="languages" class="icon-16"></i>
+              <span>English Voice</span>
+            </button>
+          </div>
+          <div class="speech-status-line" id="speech-status-line">Tap to announce destination &amp; fair rate aloud</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMMUTER VERIFICATION & TRUST MODAL -->
+    <div class="modal-backdrop hidden" id="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="dialog-sheet">
+        <div class="dialog-topbar">
+          <div class="dialog-topbar-title">
+            <i data-lucide="shield-check" class="icon-18"></i>
+            <span id="profile-modal-title">COMMUTER TRUST &amp; VERIFICATION</span>
+          </div>
+          <button type="button" class="icon-close-btn icon-close-dark" id="profile-modal-close-btn" aria-label="Close trust profile">
+            <i data-lucide="x" class="icon-18"></i>
+          </button>
+        </div>
+
+        <div class="dialog-body">
+          <div class="trust-status-card">
+            <div class="trust-status-top">
+              <div>
+                <span class="field-micro-label">TRUST TIER</span>
+                <div class="trust-tier-row">
+                  <span id="profile-current-tier-badge" class="trust-badge tier-new">New Commuter</span>
+                </div>
+              </div>
+              <span class="trust-weight-pill mono" id="profile-weight-pill">1x WEIGHT</span>
+            </div>
+            <div class="trust-progress-wrap">
+              <div class="trust-progress-bar">
+                <div class="trust-progress-fill" id="profile-action-progress-bar" style="width: 0%;"></div>
+              </div>
+              <span class="trust-progress-caption" id="profile-action-progress-text">Confirm 2 fares or hazards to unlock Verified Local (2x weight)</span>
+            </div>
+          </div>
+
+          <div class="dialog-section">
+            <div class="form-grid-2">
+              <div class="form-field">
+                <label class="field-micro-label" for="profile-name-input">DISPLAY NAME</label>
+                <input type="text" id="profile-name-input" class="clean-input" placeholder="e.g. Aditya R." maxlength="28" />
+              </div>
+              <div class="form-field">
+                <label class="field-micro-label" for="profile-home-select">HOME CHOWK</label>
+                <select id="profile-home-select" class="clean-select"></select>
+              </div>
+            </div>
+            <button type="button" class="secondary-outline-btn" id="profile-save-btn" style="margin-top: 8px;">
+              <i data-lucide="circle-check" class="icon-15"></i>
+              <span>Save Commuter Handle</span>
+            </button>
+          </div>
+
+          <div class="dialog-section verify-box">
+            <div class="verify-box-head">
+              <span class="field-micro-label">INSTANT CAMPUS VERIFICATION</span>
+              <button type="button" class="sample-roll-btn" id="fill-sample-roll-btn">Use Sample NITR Roll</button>
+            </div>
+            <div class="verify-input-row">
+              <input
+                type="text"
+                id="verify-credential-input"
+                class="clean-input"
+                placeholder="name@nitrkl.ac.in or Roll (e.g. 123CS0042)"
+              />
+              <button type="button" class="primary-rapido-btn verify-submit-btn" id="verify-credential-btn">
+                <span>Verify</span>
+              </button>
+            </div>
+            <div class="verify-feedback-line" id="verify-feedback-line">
+              Verify with an .ac.in / .edu email or NITR roll ID for instant Campus Scout status.
+            </div>
+          </div>
+
+          <div class="dialog-section">
+            <div class="section-header-row" style="margin-top: 0;">
+              <h3 class="section-title">TOP VERIFIED ROURKELA SCOUTS</h3>
+              <span class="section-meta mono">REPORTS</span>
+            </div>
+            <div class="leaderboard-list" id="scouts-leaderboard-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RMC / PWD MUNICIPAL COMPLAINT TICKET MODAL -->
+    <div class="modal-backdrop hidden" id="complaint-modal" role="dialog" aria-modal="true" aria-labelledby="complaint-modal-title">
+      <div class="dialog-sheet">
+        <div class="dialog-topbar">
+          <div class="dialog-topbar-title">
+            <i data-lucide="file-text" class="icon-18"></i>
+            <span id="complaint-modal-title">RMC / PWD CIVIC GRIEVANCE TICKET</span>
+          </div>
+          <button type="button" class="icon-close-btn icon-close-dark" id="complaint-modal-close-btn" aria-label="Close grievance ticket">
+            <i data-lucide="x" class="icon-18"></i>
+          </button>
+        </div>
+
+        <div class="dialog-body">
+          <div class="ticket-header-meta">
+            <div>
+              <span class="field-micro-label">TICKET REFERENCE</span>
+              <div class="ticket-id-code mono" id="complaint-ticket-id">RKL-RMC-2026</div>
+            </div>
+            <span class="severity-badge sev-deep" id="complaint-severity-badge">Deep Pothole</span>
+          </div>
+
+          <div class="ticket-grid-meta">
+            <div class="ticket-meta-cell">
+              <span class="field-micro-label">NEAREST CHOWK</span>
+              <strong id="complaint-hub-name">Bisra Chowk</strong>
+            </div>
+            <div class="ticket-meta-cell">
+              <span class="field-micro-label">GPS COORDINATES</span>
+              <strong class="mono" id="complaint-coords">22.2356, 84.8768</strong>
+            </div>
+            <div class="ticket-meta-cell">
+              <span class="field-micro-label">VERIFIED BY</span>
+              <strong class="mono" id="complaint-confirm-count">7 Locals</strong>
+            </div>
+          </div>
+
+          <div class="form-field" style="margin-top: 12px;">
+            <label class="field-micro-label" for="complaint-ticket-body">FORMATTED SUBMISSION TEXT</label>
+            <textarea id="complaint-ticket-body" class="clean-textarea mono" rows="7" readonly></textarea>
+          </div>
+
+          <div class="ticket-actions-row">
+            <button type="button" class="primary-rapido-btn" id="copy-complaint-btn">
+              <i data-lucide="copy" class="icon-16"></i>
+              <span>Copy Ticket</span>
+            </button>
+            <button type="button" class="secondary-outline-btn" id="print-complaint-btn">
+              <i data-lucide="printer" class="icon-16"></i>
+              <span>Print</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4-FACTOR CHOWK SAFETY AUDIT MODAL -->
+    <div class="modal-backdrop hidden" id="safety-audit-modal" role="dialog" aria-modal="true" aria-labelledby="safety-audit-title">
+      <div class="dialog-sheet dialog-sheet-compact">
+        <div class="dialog-topbar">
+          <div class="dialog-topbar-title">
+            <i data-lucide="shield-check" class="icon-18"></i>
+            <span id="safety-audit-title">QUICK CHOWK SAFETY AUDIT</span>
+          </div>
+          <button type="button" class="icon-close-btn icon-close-dark" id="safety-audit-close-btn" aria-label="Close safety audit">
+            <i data-lucide="x" class="icon-18"></i>
+          </button>
+        </div>
+
+        <form class="dialog-body" id="safety-audit-form">
+          <input type="hidden" id="audit-modal-hub-id" />
+          <div class="audit-target-banner">
+            <span class="field-micro-label">AUDITING JUNCTION</span>
+            <strong id="audit-modal-hub-name">Sector 5 / Ring Road</strong>
+          </div>
+
+          <div class="audit-sliders-stack">
+            <div class="audit-slider-row">
+              <div class="audit-slider-label">
+                <span>Street Lighting</span>
+                <strong class="mono" id="audit-lighting-val">3/5</strong>
+              </div>
+              <input type="range" id="audit-lighting-range" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div class="audit-slider-row">
+              <div class="audit-slider-label">
+                <span>Crowd &amp; Footfall</span>
+                <strong class="mono" id="audit-crowd-val">3/5</strong>
+              </div>
+              <input type="range" id="audit-crowd-range" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div class="audit-slider-row">
+              <div class="audit-slider-label">
+                <span>Open Shops &amp; Security</span>
+                <strong class="mono" id="audit-shops-val">3/5</strong>
+              </div>
+              <input type="range" id="audit-shops-range" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div class="audit-slider-row">
+              <div class="audit-slider-label">
+                <span>Auto / Toto Availability</span>
+                <strong class="mono" id="audit-autos-val">3/5</strong>
+              </div>
+              <input type="range" id="audit-autos-range" min="1" max="5" step="1" value="3" />
+            </div>
+          </div>
+
+          <button type="submit" class="primary-rapido-btn" style="margin-top: 14px;">
+            <i data-lucide="circle-check" class="icon-16"></i>
+            <span>Save 4-Factor Safety Audit</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="toast-banner hidden" id="toast-banner" role="status" aria-live="polite">
+      <i data-lucide="circle-check" class="icon-18"></i>
+      <span id="toast-message">Route updated</span>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/1.86.0/lucide.min.js"></script>
+
+  <script src="data.js"></script>
+  <script src="router.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
