@@ -42,6 +42,10 @@ Chowk digitizes that network into a fast, mobile-first web app built around real
 **Why vanilla HTML/CSS/JS instead of a heavy framework?**  
 Nobody wants to wait for a bloated bundle to load while standing at a noisy chowk on spotty mobile data. Keeping the stack lightweight gives near-instant load times, smooth map rendering on budget phones, and zero build-step overhead.
 
+Co-authored-by: Anubhav Chand <https://github.com/anubhavchand>
+Co-authored-by: Mihir Nayak <https://github.com/mihirvermaaa>
+Co-authored-by: Mudit Sahu <https://github.com/Mudit-bit>
+
 ---
 
 ## Running Locally
