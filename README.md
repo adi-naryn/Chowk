@@ -118,7 +118,7 @@ We kept it framework-free so there's little to download on patchy mobile data an
 
 ## Team
 
-- Aditya ([adinarayan0706-stack](https://github.com/adinarayan0706-stack))
+- Aditya ([adi-naryn](https://github.com/adinarayan0706-stack))
 - [Anubhav Chand](https://github.com/anubhavchand)
 - [Mihir Nayak](https://github.com/mihirvermaaa)
 - [Mudit Sahu](https://github.com/Mudit-bit)
